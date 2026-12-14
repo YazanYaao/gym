@@ -2,6 +2,62 @@
 
 <!-- Copy this entry's headings for each new session. Keep the newest entry first. -->
 
+## 2026-12-14 · Phase 1 database and authentication · `feat/phase-1-core-schema-auth`
+
+### Changes and context
+
+Renamed the local branch from `feat/core-schema-auth` in place. The before and after change lists matched. Base commit `0835b65` is unchanged. No commits or pushes.
+
+- Created `lib/db`, `lib/redis`, `lib/auth`, `lib/authorization`, `lib/dal`, `lib/services`, `lib/validation`, `lib/env.ts`, `lib/errors.ts`, `instrumentation.ts`, `drizzle.config.ts` and `drizzle/` SQL, snapshots and journal.
+- Created `app/api/auth/{register,login,logout,me}/route.ts`, login, register and account pages, and `app/auth-form.tsx`.
+- Created `.env.example`, `compose.test.yaml`, `pnpm-workspace.yaml`, unit, integration and support files under `__tests__`, [database documentation](database.md) and [security review](security.md).
+- Modified `.github/workflows/ci.yml`, `.gitignore`, `README.md`, `package.json`, `pnpm-lock.yaml`, `vitest.config.mts`, `__tests__/page.test.tsx`, `app/page.tsx`, `app/layout.tsx`, `app/globals.css`, this handoff and the ignored local `.env` (app origin only). No tracked files removed.
+
+### Migrations and configuration
+
+Reviewed and applied `0000_core_schema` and `0001_account_and_record_guards` to isolated `gym_test` first, then to the confirmed empty local `gym_dev`. Both journals have two migrations. Development has four empty business tables and eight triggers. No reset or seed. Users have many memberships and bookings, trainers teach many classes, and each booking belongs to a class. Foreign keys restrict deletion. Confirmed bookings are unique per member and class. Booking requires a free seat and an active membership covering the class date in Asia/Riyadh.
+
+Use Node 26 and pnpm 12.29.0. Keep existing development credentials. Set `POSTGRES_PASSWORD`, `DATABASE_URL`, `REDIS_URL` and `APP_ORIGIN`. Optional settings are `REDIS_NAMESPACE`, `TRUST_PROXY`, `TEST_DATABASE_URL` and `TEST_REDIS_URL`. Follow the README for Docker and PowerShell. Run `pnpm install --frozen-lockfile`, `docker compose up -d --no-recreate --wait`, `pnpm test:services`, `pnpm verify`, `pnpm db:migrate` and `pnpm dev`. Local app origin is http://localhost:3001. CI supplies separate service URLs. Test fixtures use random identities and remain in temporary test storage.
+
+### Authentication and permissions
+
+Registration creates MEMBER accounts and requires separate login. Argon2id protects passwords. Redis holds expiring sessions under digested identifiers. An HttpOnly cookie carries the opaque identifier. Server checks enforce active status, current permissions, account version, 30-minute idle and eight-hour absolute limits. Mutations require the trusted origin, a custom header and JSON. Account changes revoke previous logins. See the security review for evidence and operational checks.
+
+| Role | Allowed scope |
+| --- | --- |
+| ADMIN | Own profile, other accounts' roles and activation, memberships, classes, participant names and bookings |
+| TRAINER | Own profile, assigned classes and confirmed participant names |
+| MEMBER | Own profile and memberships, upcoming classes with seats, own booking history, creation and cancellation |
+
+### Quality gates
+
+| Check | Local result |
+| --- | --- |
+| `pnpm lint` | Passed |
+| `pnpm typecheck` | Passed |
+| `pnpm test` | Passed, 28 tests across 3 files |
+| `pnpm verify` | Passed, including all 28 tests |
+| `pnpm build` | Passed, Next.js 16.5.1 with one build worker |
+| `pnpm exec drizzle-kit check` | Passed |
+
+The malformed URL test initially exposed a thrown URL parser error. Non-throwing parsing now returns a validation failure. All gates were verified sequentially. An earlier attempt was interrupted during Windows delays. Low free memory and high page reads were observed. The exact cause is unconfirmed. Docker reported all four gym containers exited with status 255. Restarted them without recreation and confirmed all four healthy. Limited local worker counts for verification and configured serial Vitest files.
+
+### Manual Test
+
+- [x] Start the production build on localhost port 3001 with isolated test services. In Chrome open `/account` while signed out and confirm redirection to `/login`.
+- [x] Register a unique member, sign in separately, check name, role, production cookie flags and the safe response from `/api/auth/me`. Sign out and confirm the endpoint returns 401 and the cookie is gone.
+- [x] Check the development database after the browser test. Expect zero development users. Confirm the development Redis service answers PING.
+- [ ] In staging, verify TLS, trusted proxy handling, rate limits, Redis ACLs, least-privilege database access and secret rotation with operations.
+- [ ] On a pull request to main, check the isolated service startup, frozen install, migration tests, verify and build on GitHub Actions.
+
+### Known issues and unfinished work
+
+Auth endpoints and minimal account UI are available. Gym operations remain internal. Privileged users exist only in test fixtures. Production provisioning, email verification, recovery and MFA are separate work. No deployment or remote CI run was performed. The earlier ESLint peer warnings remain. Drizzle Kit also brings deprecated esbuild-kit dependencies. The reviewed build policy relies on packaged binaries for Argon2 and esbuild.
+
+### Next task
+
+Phase 2 should establish operator-approved administrator provisioning and expose the existing membership and class operations through authorized management routes.
+
 ## 2026-12-14 · Local services · `feat/codex-standards`
 
 ### Changes and context
