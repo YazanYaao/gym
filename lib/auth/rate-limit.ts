@@ -34,3 +34,11 @@ export async function limitAttempts(
   }
   await limit("account", email, operation === "register" ? 3 : 10);
 }
+
+export async function limitBookingAttempts(actorId:string) {
+  const digest=createHash("sha256").update(actorId).digest("hex");
+  const n=await (await redis()).eval(countAttempt,{
+    keys:[keyPrefix+":limit:bookings:"+digest],arguments:["60"],
+  });
+  if(Number(n)>60)throw new AppError("TOO_MANY_REQUESTS");
+}

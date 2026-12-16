@@ -26,7 +26,7 @@ export async function listClasses(token?: string) {
     classes.where(eq(gymClasses.trainerId, actor.id));
   } else if (actor.role === "MEMBER") {
     classes.where(and(
-      gt(gymClasses.startTime, sql`now()`),
+      eq(gymClasses.cancelled, false), gt(gymClasses.startTime, sql`now()`),
       sql`${gymClasses.capacity} > (
         SELECT count(*) FROM ${bookings}
         WHERE ${bookings.classId} = ${gymClasses.id} AND ${bookings.status} = 'CONFIRMED'

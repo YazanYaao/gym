@@ -1,7 +1,7 @@
 import { relations, sql } from "drizzle-orm";
 import {
   boolean, check, date, index, integer, pgEnum, pgTable, text, timestamp,
-  uniqueIndex, uuid, varchar,
+  primaryKey, uniqueIndex, uuid, varchar,
 } from "drizzle-orm/pg-core";
 
 export const role = pgEnum("user_role", ["ADMIN", "TRAINER", "MEMBER"]);
@@ -49,6 +49,7 @@ export const gymClasses = pgTable("gym_classes", {
   trainerId: uuid("trainer_id").notNull().references(() => users.id, { onDelete: "restrict" }),
   name: varchar({ length: 120 }).notNull(),
   description: text(),
+  cancelled: boolean().default(false).notNull(),
   capacity: integer().notNull(),
   startTime: timestamp("start_time", { withTimezone: true }).notNull(),
   endTime: timestamp("end_time", { withTimezone: true }).notNull(),
@@ -88,3 +89,17 @@ export const bookingRelations = relations(bookings, ({ one }) => ({
   member: one(users, { fields: [bookings.memberId], references: [users.id] }),
   gymClass: one(gymClasses, { fields: [bookings.classId], references: [gymClasses.id] }),
 }));
+
+export const bookingRequests = pgTable("booking_requests", {
+  actorId: uuid("actor_id").notNull().references(() => users.id),
+  operation: text().notNull(),
+  key: uuid().notNull(),
+  fingerprint: varchar({ length: 64 }).notNull(),
+  bookingId: uuid("booking_id"),
+  failure: text(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull()
+    .default(sql`clock_timestamp() + interval '24 hours'`),
+}, t => [
+  primaryKey({ columns: [t.actorId, t.operation, t.key] }),
+  index("request_expiry").on(t.expiresAt),
+]);

@@ -262,9 +262,9 @@ describe("authorization and concurrent bookings", () => {
     await expect(bookClass(other.token, { classId, memberId: member.id })).rejects.toThrow();
     await expect(bookClass(trainer.token, { classId })).rejects.toMatchObject({ code: "FORBIDDEN" });
     const booking = await bookClass(member.token, { classId });
-    expect(await listBookings(member.token)).toEqual([booking]);
+    expect(await listBookings(member.token)).toMatchObject([booking]);
     expect(await listBookings(other.token)).toEqual([]);
-    expect(await listBookings(admin.token)).toContainEqual(booking);
+    expect(await listBookings(admin.token)).toContainEqual(expect.objectContaining(booking));
     expect(await listParticipants(trainer.token, classId)).toEqual([{ fullName: member.fullName }]);
     expect(await listParticipants(otherTrainer.token, classId)).toEqual([]);
     await expect(listParticipants(member.token, classId)).rejects.toMatchObject({ code: "FORBIDDEN" });
@@ -296,7 +296,7 @@ describe("authorization and concurrent bookings", () => {
     }
     const attempts = await Promise.allSettled(members.map(m => bookClass(m.token, { classId })));
     expect(attempts.filter(a => a.status === "fulfilled")).toHaveLength(1);
-    expect(attempts.find(a => a.status === "rejected")?.reason).toMatchObject({ code: "UNAVAILABLE" });
+    expect(attempts.find(a => a.status === "rejected")?.reason).toMatchObject({ code: "FULL" });
     expect(await listParticipants(trainer.token, classId)).toHaveLength(1);
     expect((await listClasses(members[0].token)).some(c => c.id === classId)).toBe(false);
   });

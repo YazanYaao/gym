@@ -34,3 +34,30 @@ All writers must use the booking service for capacity and eligibility. The admin
 5. Check the Drizzle migration journal and application connectivity. Stop on any unexpected object conflict. Do not reset, drop, or push a schema over existing data. Correct problems with a reviewed forward migration.
 
 Application startup does not apply migrations. Use a dedicated migration role in production. Grant the runtime account only the required table privileges.
+
+## Phase 2 transactions
+
+Migration `0002_booking_requests` adds gym_classes.cancelled defaulting to false and booking_requests with an actor foreign key, a composite primary key and an expiry index. Existing assignments, triggers, confirmed-seat uniqueness and times are preserved. Apply with the migration procedure above. A cancelled class is closed to mutations and appears in history. This phase does not expose a class cancellation operation or alter attendance records automatically.
+
+### Lock order and capacity
+
+In lib/services/bookings.ts, both operations authenticate and validate before entering a READ COMMITTED Drizzle transaction. Share-lock the active actor, claim the request key, then lock a single class FOR UPDATE. Cancellation first reads the authorized booking to locate the class without locking the booking. After the class lock it checks cancellation and the database clock, then updates only the same owned, still-confirmed booking for that class. A second distinct cancellation cannot match. Cancellation is allowed until start, even after membership lapse.
+
+Creation checks the locked class, share-locks the active member and a qualifying ACTIVE membership for the inclusive Riyadh date, then counts confirmed bookings and tests for an existing confirmation in a separate statement. Check the database clock again after waits. The next writer cannot acquire this class lock until commit or rollback. Its new statement snapshot therefore sees seats committed by the previous holder. Class edits in lib/dal/admin.ts also lock the class before counting. The unique partial index backs up the duplicate check. Each confirmed row represents one seat. There is no counter to release twice. All admission writers must use this protocol, including imports. Direct SQL inserts can bypass capacity checks.
+
+### Retry contract
+
+Use a fresh random UUID in Idempotency-Key per logical POST. Reuse it with the same payload after network uncertainty, 429 after backoff or 503. The client retains it in the open confirmation dialog, including on a lost reply. Changing the selected member or starting another operation creates a new request. After closing or reloading, check history before starting over.
+
+The primary key is (actor_id, operation, key). SHA-256 covers a fixed-order JSON object of normalized UUIDs, including the resolved member ID on creation. INSERT ON CONFLICT waits for an uncommitted competing claim. After rollback a waiter can insert. After commit it locks the prior row, rejects a changed fingerprint with 409, or returns the original booking ID and status derived from operation, or the stored business error. This includes full, unavailable, not found and membership failures. A later cancellation does not change a creation receipt. Current session and role are required on every attempt and successful receipts require current booking access. Bad inputs, denied route permissions and rate limits occur before the claim. Unexpected exceptions roll back the mutation and key together. An uncertain commit is safe to retry with the same key.
+
+Keys expire after 24 hours by PostgreSQL time. Expired keys are reclaimed under lock. Operations should schedule this bounded cleanup hourly and repeat until a batch deletes fewer than 1000 rows. The expiry index supports the scan. A cleanup racing an expired-key lookup may produce a retryable 503. No scheduler is installed by the web server.
+
+```sql
+DELETE FROM booking_requests
+WHERE (actor_id, operation, key) IN (
+  SELECT actor_id, operation, key FROM booking_requests
+  WHERE expires_at <= now() ORDER BY expires_at
+  LIMIT 1000 FOR UPDATE SKIP LOCKED
+);
+```
