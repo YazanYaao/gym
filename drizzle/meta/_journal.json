@@ -15,6 +15,13 @@
       "when": 1797236097186,
       "tag": "0001_account_and_record_guards",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797331544167,
+      "tag": "0002_booking_requests",
+      "breakpoints": true
     }
   ]
 }

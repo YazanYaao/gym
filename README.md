@@ -1,6 +1,6 @@
 # Gym Management System
 
-Phase 1 provides account registration, sign-in, a protected profile, sign-out and the server-side foundation for gym operations. See [database design](docs/database.md) and [security controls](docs/security.md).
+Phase 2 adds class scheduling, bookings, cancellation and staff rosters to the Phase 1 account system. See the [design system](docs/design-system.md). See [database design](docs/database.md) and [security controls](docs/security.md).
 
 ## Getting Started
 
@@ -25,7 +25,7 @@ pnpm db:migrate
 pnpm dev
 ```
 
-Open [the registration page](http://localhost:3001/register), create a member, then sign in to see your profile. No privileged accounts are seeded.
+Open [the registration page](http://localhost:3001/register), create a member, then sign in to browse /classes. Open My account for your profile. Booking requires an active membership covering the class day. No privileged accounts are seeded.
 
 ## Testing
 

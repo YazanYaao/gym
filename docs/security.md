@@ -30,9 +30,9 @@ Without a trusted proxy, an additional deployment-wide limit of 30 registrations
 | Participant names | All confirmed | Confirmed in assigned classes | Denied |
 | Booking history, creation, cancellation | All members | Denied | Own only |
 
-Authentication is the only public API surface in this phase. Gym operations are internal server functions. They take the session from the trusted cookie boundary, independently resolve access and apply ownership predicates. Privileged test fixtures exist only in isolated tests. No default administrator or trainer account is created.
+Only registration, login and session clearing are available without a current account. Class and booking handlers call protected server functions. They take the session from the trusted cookie boundary, independently resolve access and apply ownership predicates. Privileged fixtures exist only in isolated tests and local preview storage. No default administrator or trainer account is created.
 
-## Compliance summary
+## Phase 1 compliance summary
 
 Reviewed 2026-12-14 using Phase 1 source, the local production build, 28 Vitest tests and a Chrome smoke test against isolated services. Verified statuses refer to this scope only. The deployed infrastructure and GitHub Actions run have not been observed.
 
@@ -53,3 +53,43 @@ Reviewed 2026-12-14 using Phase 1 source, the local production build, 28 Vitest 
 - Operations must validate TLS, trusted origin and proxy behavior, Redis ACLs, private network access, backup policy, and separate migration and runtime database privileges. Test rotation of database and Redis credentials through the deployment secret manager and restart connections. Change the Redis namespace to invalidate a deployment's logins when necessary.
 - The product owner must approve privileged account provisioning, membership status transitions, cancellation rules, and handling of future assignments when access changes.
 - Security and operations must review production rate thresholds and session lifetimes, authentication logging and incident procedures. Keep request bodies, passwords, session cookies, database URLs and personal details out of logs. Registration does not verify email ownership. Password recovery and MFA are outside Phase 1.
+
+
+## Phase 2 API
+
+All routes below use private, no-store responses. Read parameters are strict query strings. Both POSTs require the existing origin, marker and JSON checks plus an Idempotency-Key UUID. See [transaction and retry rules](database.md#phase-2-transactions). Class details are included in each schedule item.
+
+| Method and path | Input | Scope and result |
+| --- | --- | --- |
+| GET /api/classes | day as YYYY-MM-DD in Riyadh | Members see upcoming, non-cancelled classes with free seats. Trainers see assigned classes. Admins see all classes on that day. Includes trainer name, occupancy and own booking indicator. |
+| GET /api/classes/participants | classId | Admins and assigned trainers see confirmed names only. Unassigned trainers receive an empty list. |
+| GET /api/classes/eligible | classId | Admin only. Active member IDs and names with coverage and no confirmed seat. Creation checks eligibility again. |
+| GET /api/bookings | view defaults to upcoming, or history. page starts at 1 | Members see their own items. Admins see all with member names. 25 per page plus a more flag. |
+| POST /api/bookings | classId plus memberId for admins only | 201 with booking ID and CONFIRMED. Requires a current member with qualifying coverage. |
+| POST /api/bookings/cancel | bookingId | 200 with ID and CANCELLED for the owner or admin before start. No membership required for release. |
+
+Bad input returns 400, signed-out requests with valid input 401, denied permissions and missing coverage 403, missing or inaccessible cancellation targets 404, changed payloads and unavailable seats 409. The 60-attempt fixed minute window per authenticated actor covers creation and cancellation including retries. Retry 429 after backoff. Infrastructure errors return 503. The UI uses the same DAL for server-rendered lists.
+
+## Compliance summary
+
+Reviewed 2026-12-15. Scope includes accounts entering the schedule, eligibility, booking mutations and receipts, member history and staff rosters. Local evidence comes from source review, isolated PostgreSQL and Redis integration tests in __tests__/integration/{core,bookings}.test.ts and Chrome with synthetic accounts. Deployment controls remain outside this evidence.
+
+| Control | Documented policy and evidence | Status | Required safeguard or follow-up |
+| --- | --- | --- | --- |
+| Authentication and sessions | lib/auth/session.ts checks cookie format, digest lookup, active account and version, idle and absolute expiry. HttpOnly Lax cookie, Secure and host prefix in production. Login rotates and logout revokes. Core tests cover invalidation. Booking tests reject a revoked retry. | Verified | Confirm production HTTPS and proxy configuration. |
+| RBAC | lib/authorization/policy.ts and authorize.ts enforce current permissions. Schedule, history, eligible candidates, rosters and mutations each authorize. Tests deny trainer writes and member candidate reads. | Verified | Review privileged role grants. |
+| Ownership and IDOR | lib/dal/{gym,schedule}.ts restrict by member and trainer. lib/services/bookings.ts binds member, scopes cancellation lookup and update and checks receipt visibility. Cross-member cancellation and unassigned roster tests pass. | Verified | Preserve predicates for future bulk operations. |
+| Zod | lib/auth/{http,booking-http}.ts validate origin, marker, JSON and UUID keys. Strict route and DAL schemas reject unknown and duplicate query fields, invalid dates and IDs. 8 KiB request ceiling. | Verified | Bound ingress header and request sizes at the edge. |
+| Drizzle | Explicit projections, parameter binding and static SQL in schedule and booking modules. The test-only temporary constraint uses a locally generated UUID in DDL. | Verified | Restrict runtime grants and keep DDL privileges out of the web role. |
+| Route Handlers and Server Actions | app/api/{classes,bookings} wrap each handler in authRoute with independent DAL or service checks. CSRF rejection and forged memberId tested. No Server Actions added. | Verified | Preserve same-origin deployment. |
+| Redis | lib/auth/rate-limit.ts hashes actor IDs and sets atomic counter expiry. Tests verify 429 and actor isolation. Redis stores no seat count. | Partial | Verify network ACLs, TLS and namespace separation in deployment. |
+| Secrets | lib/env.ts, instrumentation.ts and server-only modules keep connections private. Preview passwords generated locally outside Git for disposable accounts only. | Partial | Operations must verify vault rotation and destroy preview credentials with the fixtures. |
+| Errors and data protection | lib/errors.ts and auth/http.ts return fixed codes and messages. Safe 503 rollback test, names-only roster assertions and Phase 1 storage outage test. | Verified | Review infrastructure logs for request data and access retention. |
+| Concurrency | Class FOR UPDATE, shared eligibility locks, fresh confirmed count, unique index, guarded cancellation. Ten live pool clients, one admission, nine FULL responses and zero seats left. Mixed and duplicate writes tested. | Verified | Require every writer to follow the same class lock order. |
+| Idempotency | 0002_booking_requests and lib/services/bookings.ts enforce actor, operation and UUID uniqueness. Tests cover simultaneous retries, changed payloads, expiry, stale sessions, replay after cancellation and rollback on failed receipt storage. | Verified | Schedule bounded cleanup and retain keys for 24 hours. |
+
+## Human review
+
+- Operations should provide staging evidence for the deployment controls above, backup and recovery, hourly expired-key cleanup and credential rotation. Review the disposable preview before sharing access.
+- Product and security owners should approve the pre-start cancellation cutoff, booking limit, retention window, staff provisioning and treatment of confirmed attendees when a class is cancelled.
+- Engineering should confirm CI and test larger rosters and the eligible-member picker against realistic volumes. Staff lists currently return all matches.

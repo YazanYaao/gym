@@ -36,7 +36,7 @@ export function AuthForm({ mode }: { mode: keyof typeof labels }) {
         form.reset();
         setRegistered(true);
       } else {
-        window.location.replace(mode === "login" ? "/account" : "/login");
+        window.location.replace(mode === "login" ? "/classes" : "/login");
       }
     } catch {
       setError(errors.SERVICE_ERROR[1]);

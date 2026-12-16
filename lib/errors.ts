@@ -4,6 +4,8 @@ export const errors = {
   UNAUTHENTICATED: [401, "Please sign in."],
   FORBIDDEN: [403, "Access denied."],
   NOT_FOUND: [404, "Record not found."],
+  FULL: [409, "This class is full."],
+  KEY_CONFLICT: [409, "This request key was already used."],
   UNAVAILABLE: [409, "This class is unavailable."],
   MEMBERSHIP_REQUIRED: [403, "An active membership is required."],
   TOO_MANY_REQUESTS: [429, "Too many attempts. Please try again later."],

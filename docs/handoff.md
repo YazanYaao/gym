@@ -2,6 +2,58 @@
 
 <!-- Copy this entry's headings for each new session. Keep the newest entry first. -->
 
+## 2026-12-15 · Phase 2 class bookings and design system · `feat/phase-2-class-bookings`
+
+### Changes and context
+
+Started clean from fetched origin/main at 9c3745d. No commits, staging, push, merge or PR. No new project dependencies.
+
+- Created app/api/classes/{route,participants/route,eligible/route}.ts, app/api/bookings/{route,cancel/route}.ts, app/{classes,bookings}/page.tsx, app/error.tsx and app/ui/{shell,shared,sessions,details,feedback,dates}.
+- Created lib/auth/booking-http.ts, lib/dal/schedule.ts, __tests__/integration/bookings.test.ts, drizzle/0002_booking_requests.sql and drizzle/meta/0002_snapshot.json.
+- Created and applied .agents/skills/design/SKILL.md and [the design reference](design-system.md). The skill passed skill-creator quick_validate.py. The responsive shell uses charcoal navigation, warm surfaces, emerald actions, system typography, inline icons, native controls and dialogs. Server pages fetch authorized records. Client components handle filtering, feedback and confirmation.
+- Modified app/{layout,auth-form}.tsx, app/globals.css, app/{account,login,register}/page.tsx, lib/auth/{http,rate-limit}.ts, lib/dal/gym.ts, lib/db/schema.ts, lib/errors.ts, lib/services/bookings.ts, drizzle/meta/_journal.json, __tests__/integration/core.test.ts, README.md and docs/{database,security,handoff}.md. No files deleted.
+
+### Migrations and configuration
+
+Reviewed and applied 0002_booking_requests after 0000 and 0001 to isolated gym_test, then gym_preview and local gym_dev. Verified three migrations on test and development. Development had zero business rows before migration and zero users and receipts afterward. No reset or development seed. No new environment keys. Use the README setup for a new machine including pnpm test:services, pnpm verify, pnpm db:migrate and pnpm dev. Keep DATABASE_URL, REDIS_URL, APP_ORIGIN and REDIS_NAMESPACE separate per environment.
+
+Live preview on http://localhost:3001 uses the dev server bound to localhost, temporary gym_preview on the isolated test PostgreSQL service and a separate Redis namespace. Synthetic users sign in normally. Temporary local access data, automation and screenshots are under %TEMP%/gym-phase2 outside Git. Stopping the test services loses the preview data. Remove temporary credentials after review. A normal pnpm dev uses gym_dev.
+
+### Transactions and permissions
+
+See [database](database.md#phase-2-transactions) and [security review](security.md#phase-2-api). Both mutations share an actor check, claim and class FOR UPDATE lock. A fresh READ COMMITTED statement counts confirmed seats after admission locks. Eligibility uses inclusive Asia/Riyadh dates. Cancellation conditionally changes one owned confirmation before start. Admins can act for members, trainers see assigned rosters, and members see their own bookings and available upcoming classes.
+
+The 24-hour PostgreSQL receipt is unique by actor, operation and UUID. Canonical SHA-256 and minimal result commit with the write. Matching retries replay under current access, changed payloads conflict and transient failures roll back. Retry in the same dialog. After reload confirm history first. Redis limits attempts to 60 per minute per actor. Cleanup SQL is documented for operations.
+
+### Quality gates
+
+| Check | Local result |
+| --- | --- |
+| `pnpm lint` | Passed |
+| `pnpm typecheck` | Passed |
+| `pnpm test` | Passed, 36 tests across four files |
+| `pnpm verify` | Passed including all 36 tests |
+| `pnpm build` | Passed, 18 static generation steps |
+| `pnpm exec drizzle-kit check` | Passed |
+
+Real PostgreSQL Promise.all with ten authenticated eligible members and ten pool connections produced one 201 and nine 409 FULL responses. Direct state showed one confirmation and zero seats left. Other cases include simultaneous retries, duplicate releases, rebooking, membership dates and suspension, cancelled and past classes, ownership, assignment, rate limits, expiry and a forced PostgreSQL receipt failure followed by a successful retry. Early lint errors were fixed by deriving started state in SQL. Restored the auth-specific generic diagnostic after its regression test failed.
+
+### Manual Test
+
+- [x] Use local Chrome and isolated logins at 1440, 768, 390 and 320px with reduced motion. Check role navigation, no schedule overflow, search empty state and clearing, confirmation and Escape.
+- [x] Simulate a lost 201 after commit. Retry in the same dialog and check identical key, one visible booking and success focus. Cancel and find the record under History.
+- [x] Navigate forward a week, filter by trainer, check that stale confirmation is gone, open the account menu and sign out.
+- [x] Use trainer and admin accounts. Check full classes, delayed participant loading and confirmed names. Create and cancel a booking for an eligible member. Confirm the member without coverage sees a safe 403 alert. No hydration or uncaught page errors observed. The deliberate network abort and denied request appear in the console.
+- [ ] Exercise large rosters, long names, zoom and screen readers across browsers in staging. Verify deployment controls and GitHub Actions.
+
+### Known issues and unfinished work
+
+Admin member selection and staff rosters load all matching rows. Confirmation keys survive retries within an open dialog only. Product review is needed for the pre-start cutoff, rate limits and class cancellation workflow. No class cancellation endpoint or bulk participant changes. Operations must schedule expired-key cleanup and verify production grants, TLS, Redis ACLs and secret rotation. Prior provisioning, recovery, MFA and dependency peer review remain open. No deployment or remote CI run.
+
+### Next task
+
+Implement operator-approved administrator provisioning with audit logging and tests for revoked access.
+
 ## 2026-12-14 · Phase 1 database and authentication · `feat/phase-1-core-schema-auth`
 
 ### Changes and context

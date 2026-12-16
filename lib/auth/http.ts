@@ -24,7 +24,8 @@ export function authRoute(
       const code = error instanceof AppError ? error.code :
         error instanceof z.ZodError ? "INVALID_INPUT" : "SERVICE_ERROR";
       const [status, message] = errors[code];
-      if (code === "SERVICE_ERROR") console.error("Authentication service error");
+      if (code === "SERVICE_ERROR") console.error(request.nextUrl.pathname.startsWith("/api/auth")
+        ? "Authentication service error" : "Booking service error");
       return NextResponse.json({ error: { code, message } }, {
         status, headers: { "Cache-Control": "private, no-store" },
       });
