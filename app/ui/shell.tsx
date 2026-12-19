@@ -19,13 +19,20 @@ export function Shell({
   children,
 }: {
   user: CurrentUser;
-  active: "classes" | "bookings" | "account";
+  active: "classes" | "bookings" | "account" | "pass" | "gate" | "attendance";
   children: React.ReactNode;
 }) {
   const role = user.role;
   const schedule = role === "TRAINER" ? "Assigned classes" : "Class schedule";
   const bookings = role === "ADMIN" ? "All bookings" : "My bookings";
-  const title = active === "account" ? "My account" : active === "classes" ? schedule : bookings;
+  const title = {
+    account: "My account",
+    classes: schedule,
+    bookings,
+    pass: "My QR pass",
+    gate: "Gate scanner",
+    attendance: "Attendance",
+  }[active];
   const initials = user.fullName
     .split(/\s+/)
     .slice(0, 2)
@@ -37,6 +44,24 @@ export function Shell({
       <aside>
         <Brand />
         <nav aria-label="Workspace">
+          {role === "MEMBER" && (
+            <Link aria-current={active === "pass" ? "page" : undefined} href="/pass">
+              <Icon name="qr" />
+              My QR pass
+            </Link>
+          )}
+          {role === "ADMIN" && (
+            <>
+              <Link aria-current={active === "gate" ? "page" : undefined} href="/gate">
+                <Icon name="scan" />
+                Gate scanner
+              </Link>
+              <Link aria-current={active === "attendance" ? "page" : undefined} href="/attendance">
+                <Icon name="clock" />
+                Attendance
+              </Link>
+            </>
+          )}
           <Link aria-current={active === "classes" ? "page" : undefined} href="/classes">
             <Icon name="calendar" />
             {schedule}

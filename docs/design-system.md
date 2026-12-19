@@ -15,3 +15,10 @@ Reuse app/ui and native controls. Put current navigation in the side rail, then 
 Give inputs persistent accessible names and inline correction text. Disable pending submits, label the wait and retain input on failure. Use a named modal dialog for confirmations, support Escape and restore focus to the opener or results. Keep focus rings visible on both surfaces. Announce completion with a status region and failures with an alert. Offer a recovery action for errors and explain how to leave an empty result. Skeletons approximate the content footprint and include a text alternative.
 
 Use short color transitions, avoid layout motion, and honor reduced motion. Review at 390, 768 and 1440px plus a narrow phone. Check keyboard-only use, zoom, long names, loading, empty, success, disabled, error and role-specific states in a real browser. Keep screenshots free of real personal data.
+
+
+## Gate access
+
+Members open My QR pass from the workspace. Keep four clear modules around the black QR symbol on white. Use the numeric countdown and native progress meter together. Hide the pass in background tabs, request a fresh one on return and show explicit retry text if issuance fails.
+
+Administrators start camera access explicitly, choose a camera when available and stop it when finished. A large viewfinder sits above the live verdict. Pair emerald approvals, amber duplicate or throttle warnings, red denials and neutral outages with text. Leave the result visible for 3.5 seconds. Suppress identical frames until a different symbol or a clear frame sequence appears. Check all three screens at 320, 390, 768 and 1440 pixels. Mask QR and camera surfaces in evidence.

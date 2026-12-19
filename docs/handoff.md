@@ -2,6 +2,56 @@
 
 <!-- Copy this entry's headings for each new session. Keep the newest entry first. -->
 
+## 2026-12-19 · Phase 3 QR gate check-in · `feat/phase-3-qr-check-in`
+
+### Changes and context
+
+Started from clean fetched origin/main afb5ad2 after confirming Phase 2 b33f433 was an ancestor. No staging, commits, pushes, merges or PRs.
+
+- Created app/{pass,gate,attendance}/{page,loading}.tsx, app/ui/gate.tsx, app/api/check-ins/{route,me/route,qr/route,scan/route}.ts, lib/services/{gate,gate-cache}.ts, __tests__/{gate.test.tsx,integration/gate.test.ts}, drizzle/0003_qr_gate.sql and drizzle/meta/0003_snapshot.json.
+- Updated lib/auth/{http,session}.ts, lib/authorization/policy.ts, lib/dal/admin.ts, lib/db/schema.ts, lib/redis/client.ts, lib/validation/config.ts, app/ui/{shared,shell}.tsx, app/globals.css, drizzle/meta/_journal.json, package.json, pnpm-lock.yaml, .env.example, .github/workflows/ci.yml, README.md and docs/{security,database,design-system,handoff}.md. No files deleted.
+- The existing shell and semantic tokens support a mobile pass (qrcode.react), camera scanner (lazy @zxing/browser), recent activity and filtered cursor history. Gate attendance is independent of class bookings.
+
+### Migrations and configuration
+
+Reviewed 0003 and applied all four migrations to isolated gym_test first, then gym_qr_preview on port 5433. No development migration, reset or seed. Apply pending migrations with pnpm db:migrate before using a normal development login. Sign in again for durable sessions. README and .env.example list QR_TTL_SECONDS, CHECK_IN_COOLDOWN_SECONDS, MEMBERSHIP_CACHE_SECONDS, QR_LIMIT, SCAN_LIMIT and INVALID_QR_LIMIT. CI checks migration consistency.
+
+Local production-mode preview at http://localhost:3001 uses synthetic accounts, a separate namespace and a loopback fault proxy on port 6393 forwarding to isolated Redis on 6380. Temporary local preview tooling, private fixture access file and masked screenshots are in %TEMP%/gym-phase3. Do not share access files. Stop preview and proxy and retire temporary access data after review. Test services use disposable storage.
+
+### Transactions and permissions
+
+See [gate transactions](database.md#phase-3-gate-transactions) and [security review](security.md#phase-3-gate-access). Only MEMBER issues a 30-second opaque pass. ADMIN scans the bearer value. PostgreSQL stores SHA-256 digests, locks member and token, checks coverage in Riyadh and five-minute cooldown, and commits consumption, entry and audit atomically. A member version and durable queue protect the five-minute Redis cache. The admin mutation layer attempts eviction after commit. PostgreSQL validates gate sessions and records the same 60-second budgets as Redis (12 issues, 180 scans and 30 invalid submissions per actor). Trusted network budgets are tenfold. Gate calls recover automatically after bounded Redis failures. New logins still require Redis.
+
+### Quality gates
+
+| Command | Local result |
+|---|---|
+| pnpm lint | Passed |
+| pnpm typecheck | Passed |
+| pnpm test | Passed, 55 tests |
+| pnpm verify | Passed, 55 tests |
+| pnpm build | Passed, 25 static pages generated |
+| pnpm exec drizzle-kit check | Passed |
+
+An early Vitest worker shutdown warning did not recur in the final suite. With Redis healthy and with injected unavailability, ten authenticated Promise.all scans using a ten-connection PostgreSQL pool gave one approval, nine USED_QR responses, one consumed pass and one attendance row each. Competing pass issuance yielded one approval and one revoked rejection. Forced audit failure rolled back consumption and attendance. Coverage includes rate windows, stale cache, concurrent suspension, timeout recovery, session revocation and role isolation.
+
+### Manual Test
+
+- [x] In isolated Chrome sessions, check /pass, rotation and an admin camera scan of the generated QR. Observe approval, refresh and scan again for a duplicate warning.
+- [x] Suspend and renew synthetic coverage. Refresh the pass to observe frozen status then a new scannable pass.
+- [x] Start the scanner by keyboard with camera permission denied. Verify guidance, reduced motion, long content and enlarged text at 320px.
+- [x] Disconnect only preview Redis after login. Refresh and scan successfully. Reconnect and observe normal refresh and recovery logs.
+- [x] Open attendance, search a synthetic name and check results. Inspect /pass, /gate and /attendance at 320, 390, 768 and 1440px for page overflow. Mask pass and camera content in screenshots.
+- [ ] Test physical front and rear cameras, switching and low light on a real gate device.
+
+### Known issues and unfinished work
+
+Browser checks used Chrome with a canvas MediaStream and real SVG encoding and ZXing decoding. Some stationary synthetic frames timed out. The complete flow passed on the final production build with simulated camera movement, including the outage scan and recovery. Chrome reported zero console or page errors and no hydration warnings were observed. No physical camera or hardware was tested. Deployment TLS, Redis ACLs, logging, cleanup schedules and retention need human review. A copied live pass can be presented first. Existing gate sessions can continue during Redis outages until their deadlines. Login and non-gate features still depend on Redis.
+
+### Next task
+
+Run a supervised physical-device acceptance test before rollout. Record scan latency, lighting, camera switching and operator recovery behavior.
+
 ## 2026-12-15 · Phase 2 class bookings and design system · `feat/phase-2-class-bookings`
 
 ### Changes and context

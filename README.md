@@ -1,6 +1,6 @@
 # Gym Management System
 
-Phase 2 adds class scheduling, bookings, cancellation and staff rosters to the Phase 1 account system. See the [design system](docs/design-system.md). See [database design](docs/database.md) and [security controls](docs/security.md).
+Phase 3 adds QR passes, gate scanning and gym entry history alongside class scheduling, bookings, cancellation and staff rosters. See the [design system](docs/design-system.md). See [database design](docs/database.md) and [security controls](docs/security.md).
 
 ## Getting Started
 
@@ -34,3 +34,12 @@ The Vitest suite applies migrations to a dedicated `gym_test` database on port 5
 Test files run serially. Each run generates new test users and a separate Redis namespace. Test rows remain in temporary PostgreSQL storage for the container's running lifetime. No database reset or shared Redis flush is needed.
 
 Run `pnpm verify` for ESLint, strict typechecking and Vitest. Run `pnpm build` separately. Both commands run in pull request CI. Use `docker compose -f compose.test.yaml stop` to stop disposable test services and `docker compose stop` to stop development services without deleting their volumes.
+
+
+## Phase 3 · QR entry
+
+Apply all migrations with `pnpm db:migrate` on the intended database, then sign in again. Existing Redis-only logins predate the durable session record. Use a MEMBER with current coverage at `/pass` and an ADMIN at `/gate` and `/attendance`. Browser cameras require localhost or HTTPS and permission. Frames are decoded locally. Class bookings and gate entries have separate histories.
+
+The optional server settings in .env.example default to QR_TTL_SECONDS=30, CHECK_IN_COOLDOWN_SECONDS=300, MEMBERSHIP_CACHE_SECONDS=300, QR_LIMIT=12, SCAN_LIMIT=180 and INVALID_QR_LIMIT=30. Limits are per minute. Use separate database and Redis namespaces per environment. See [gate transactions and cleanup](docs/database.md#phase-3-gate-transactions) and [security](docs/security.md#phase-3-gate-access) for recovery and operations.
+
+Start disposable PostgreSQL and Redis with `pnpm test:services`, then run `pnpm verify`, `pnpm build` and `pnpm exec drizzle-kit check`. Gate tests use isolated services and inject outages without flushing shared storage.

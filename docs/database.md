@@ -61,3 +61,20 @@ WHERE (actor_id, operation, key) IN (
   LIMIT 1000 FOR UPDATE SKIP LOCKED
 );
 ```
+
+
+## Phase 3 gate transactions
+
+Migration `0003_qr_gate` adds a user eligibility version and six tables. Gate attendance is independent of bookings. `check_ins` retains the operator, member, selected membership and millisecond-precision entry instant. Restricted foreign keys preserve history. Recent and per-member B-tree indexes support descending (checked_in_at, id) cursors. The QR digest constraint provides indexed lookup. A partial unique index permits at most one unconsumed, unrevoked pass per member, including recently expired passes until replacement or cleanup.
+
+Gate writes use READ COMMITTED. A scan rechecks the admin and session under shared locks, resolves the digest owner, locks the member FOR UPDATE, re-reads the matching token FOR UPDATE, then locks memberships in ID order FOR SHARE. Date checks use the database clock in Asia/Riyadh. Any ACTIVE record covering today inclusively qualifies, preferring the latest end date and then lowest ID. SUSPENDED means frozen. Under the member lock, a fresh statement checks the cooldown, then conditional consumption, attendance and the approval audit commit together. Only an approval consumes a token. A rejected pass cannot bypass eligibility or cooldown on retry. Lost responses require checking recent history before rescanning.
+
+Issue and membership writes take the member lock before changing pass or membership state. Use the admin DAL for all membership/account writes, including changeMembershipDates with explicit reactivate for renewal. Each mutation advances eligibility_version and queues the prior version in cache_invalidations transactionally. After commit the DAL evicts old keys. Before cache reads, reconcile drains up to 64 queued keys, bypassing cache on failure or backlog. A late fill of an old version cannot affect a subsequent lookup. Redis stores only dates and statuses at `<namespace>:<environment>:eligibility:<member UUID>:<version>` for five minutes. The cache serves pass history metadata only. Issuance and scanning always query PostgreSQL.
+
+Operations should run these bounded cleanup statements periodically, repeating until caught up. Retain attendance and gate_audit_events under the facility's approved records policy.
+
+```sql
+DELETE FROM qr_tokens WHERE id IN (SELECT id FROM qr_tokens WHERE expires_at < now() - interval '24 hours' LIMIT 1000);
+DELETE FROM auth_sessions WHERE digest IN (SELECT digest FROM auth_sessions WHERE idle_until <= now() LIMIT 1000);
+DELETE FROM rate_limit_windows WHERE key IN (SELECT key FROM rate_limit_windows WHERE expires_at <= now() LIMIT 1000);
+```

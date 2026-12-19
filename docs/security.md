@@ -13,7 +13,7 @@ Use the same origin as `APP_ORIGIN`. Browser mutations require an exact Origin, 
 
 Names are trimmed and limited to 120 characters. Email is trimmed, lowercased and limited to 254 characters. Passwords keep whitespace and must contain 15–128 characters. Argon2id uses 19 MiB, two iterations and parallelism one. See [OWASP password storage guidance](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html).
 
-The opaque cookie carries 32 random bytes encoded as base64url. Only its SHA-256 digest appears in Redis keys. The cookie is HttpOnly, host-only, SameSite=Lax and scoped to /. Production uses Secure and the `__Host-` prefix. Redis enforces a sliding 30-minute idle timeout capped at eight hours from login. Each session references the user ID, account version and timestamps. Each authenticated call checks current PostgreSQL state. Password, role, email and activation changes invalidate earlier versions. Stale records expire or are removed on access. Users must sign in again after a privilege change. Logout ends the current browser session. A failed Redis operation must be retried before assuming revocation succeeded.
+The opaque cookie carries 32 random bytes encoded as base64url. Only its SHA-256 digest appears in Redis keys. The cookie is HttpOnly, host-only, SameSite=Lax and scoped to /. Production uses Secure and the `__Host-` prefix. Redis enforces a sliding 30-minute idle timeout capped at eight hours from login. Each session references the user ID, account version and timestamps. Each authenticated call checks current PostgreSQL state. Password, role, email and activation changes invalidate earlier versions. Stale records expire or are removed on access. Users must sign in again after a privilege change. Logout ends the current browser session. Since Phase 3, logout revokes the PostgreSQL session first. A failed Redis eviction cannot authorize a revoked session. Retry logout if PostgreSQL is unavailable.
 
 Redis counters are atomic and use 15-minute fixed windows. Per normalized email, registration permits three attempts and sign-in permits ten. With `TRUST_PROXY=true`, per-IP limits also apply (10 registrations and 50 logins per window). Only enable this when the app is reachable exclusively through a trusted proxy that overwrites `X-Real-IP`. Configure edge request limits for production. Identifiers in keys are hashed, and each namespace includes the environment. Use separate Redis instances or ACLs across deployments.
 
@@ -24,6 +24,8 @@ Without a trusted proxy, an additional deployment-wide limit of 30 registrations
 | Operation | ADMIN | TRAINER | MEMBER |
 | --- | --- | --- | --- |
 | Profile | Own | Own | Own |
+| Issue QR and read personal entries | Denied | Denied | Own |
+| Scan passes and search attendance | All | Denied | Denied |
 | Account activation and roles | Other accounts | Denied | Denied |
 | Memberships | All, create and change status | Denied | Own read |
 | Classes | All, create and update | Assigned only | Upcoming with seats |
@@ -93,3 +95,30 @@ Reviewed 2026-12-15. Scope includes accounts entering the schedule, eligibility,
 - Operations should provide staging evidence for the deployment controls above, backup and recovery, hourly expired-key cleanup and credential rotation. Review the disposable preview before sharing access.
 - Product and security owners should approve the pre-start cancellation cutoff, booking limit, retention window, staff provisioning and treatment of confirmed attendees when a class is cancelled.
 - Engineering should confirm CI and test larger rosters and the eligible-member picker against realistic volumes. Staff lists currently return all matches.
+
+
+## Phase 3 gate access
+
+The MEMBER can POST an empty JSON object to /api/check-ins/qr and GET /api/check-ins/me. ADMIN can POST only a token to /api/check-ins/scan and GET /api/check-ins with q, from, to and cursor. TRAINER has no gate permissions. All four routes are private, no-store. Admission returns 200 APPROVED. Duplicate and used passes return 409, remaining gate denials return 422, and ineligible issuance returns 403. Authentication, authorization, rate limiting and dependency errors use the existing error envelope.
+
+Use the existing random cookie with an environment-scoped digest in auth_sessions. Sign in again after the migration. Normal login and existing non-gate routes retain Redis requirements. Gate pages and handlers use PostgreSQL sessions independently, verifying active account, role, auth_version, 30-minute idle and eight-hour absolute deadlines. Rotation and logout remove the previous durable row. A Redis eviction failure cannot restore access. PostgreSQL unavailability fails closed. Redis-only deletion is insufficient for incident revocation. Revoke the durable row or advance auth_version and remove stale Redis keys. Sign out unattended scanners.
+
+Gate limits share the environment prefix but have separate gate:issue, gate:scan and gate:invalid keys with hashed identifiers. Per-minute defaults allow 12 pass requests per member for automatic rotation and retries, 180 scans per operator for peak traffic, and 30 invalid, expired or replay attempts per operator. Trusted proxy networks receive ten times each threshold when configured. Lua atomically counts and expires keys. PostgreSQL UPSERT counts the same attempts across failover, so Redis restarts cannot renew the allowance. Over-limit responses carry Retry-After. A 500 ms connection timeout and 650 ms gate operation deadline bound waits. After failure a process skips Redis for three seconds and probes again on demand. The database remains authoritative throughout recovery.
+
+### Gate compliance summary
+
+| Control | Documented policy and evidence | Status | Required safeguard or follow-up |
+|---|---|---|---|
+| Authentication and sessions | lib/auth/session.ts and core and gate integration cases cover digest storage, rotation, revocation, idle and hard deadlines, outage and account changes. | Verified locally | Verify production HTTPS and cookie delivery. |
+| RBAC | Gate pages and gateActor apply the role matrix. Locked mutations recheck the live session. Gate tests exercise all three roles. | Verified locally | Review staff provisioning. |
+| Ownership and IDOR | issuePass derives ownership, scanPass resolves a digest and personal history filters by the session ID. Tests reject supplied IDs. | Verified locally | Retain ownership checks on new exports. |
+| Zod | Strict request bodies, cursor tuple, date filters, configuration and trusted IP checks in gate.ts, gate-cache.ts and auth/http.ts. | Verified locally | Keep proxy header rewriting enabled if trusted. |
+| Drizzle | Parameterized statements, member serialization, guarded consumption and transaction rollback tested with real PostgreSQL. | Verified locally | Preserve lock order for additional writers. |
+| Server Actions and Route Handlers | No new actions. authRoute verifies mutation origin and request marker, caps JSON and forces no-store. | Verified locally | Exclude routes from intermediary caching. |
+| Redis | Versioned cache, durable invalidations, Lua limits and outage tests. | Partial | Verify network controls, TLS and ACLs on target infrastructure. |
+| Secrets | Server-only configuration, random 32-byte bearer values, SHA-256 lookup and no QR or credentials in URLs. | Partial | Review infrastructure request capture and secret rotation. |
+| Errors and data protection | Predefined errors, local camera processing, no raw pass in audit rows. Audit records include operator, outcome, time and resolved member when applicable. | Partial | Approve retention, logging redaction and physical scanner privacy. |
+
+### Human review
+
+Operations owns transport, backups, Redis isolation and scheduled cleanup. Security should verify proxy, tracing, analytics and log redaction and approve rate limits. The facility owner must approve retention and physical gate procedures. A person who copies a live bearer image could present it first. Operators should compare the approved name to authorized identification when required. Physical camera performance requires device testing.
