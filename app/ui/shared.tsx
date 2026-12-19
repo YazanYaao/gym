@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 
 const paths = {
+ qr:"M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h4v4h-4m-3 0v-2m7-5h-1",
+ scan:"M3 9V4h5m8 0h5v5M3 15v5h5m8 0h5v-5M3 12h18",
   calendar:
     "M5 5h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V7q0-2 2-2M7 3v4m10-4v4M3 10h18M8 14h1m3 0h1m3 0h1m-9 3h1m3 0h1",
   ticket: "M5 3h14v18l-7-4-7 4zM9 10l2 2 4-4",

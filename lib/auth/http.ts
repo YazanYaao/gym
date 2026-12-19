@@ -1,4 +1,5 @@
 import "server-only";
+import { Throttled } from "@/lib/services/gate-cache";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { env } from "@/lib/env";
@@ -21,14 +22,31 @@ export function authRoute(
       response.headers.set("Cache-Control", "private, no-store");
       return response;
     } catch (error) {
-      const code = error instanceof AppError ? error.code :
-        error instanceof z.ZodError ? "INVALID_INPUT" : "SERVICE_ERROR";
+      const code =
+        error instanceof AppError
+          ? error.code
+          : error instanceof z.ZodError
+            ? "INVALID_INPUT"
+            : "SERVICE_ERROR";
       const [status, message] = errors[code];
-      if (code === "SERVICE_ERROR") console.error(request.nextUrl.pathname.startsWith("/api/auth")
-        ? "Authentication service error" : "Booking service error");
-      return NextResponse.json({ error: { code, message } }, {
-        status, headers: { "Cache-Control": "private, no-store" },
-      });
+      if (code === "SERVICE_ERROR")
+        console.error(
+          request.nextUrl.pathname.startsWith("/api/auth")
+            ? "Authentication service error"
+            : request.nextUrl.pathname.startsWith("/api/check-ins")
+              ? "Gate service error"
+              : "Booking service error",
+        );
+      return NextResponse.json(
+        { error: { code, message } },
+        {
+          status,
+          headers: {
+            "Cache-Control": "private, no-store",
+            ...(error instanceof Throttled ? { "Retry-After": String(error.seconds) } : {}),
+          },
+        },
+      );
     }
   };
 }
@@ -62,7 +80,8 @@ export async function readJson(request: NextRequest): Promise<unknown> {
 export function sessionResponse(token?: string) {
   const response = NextResponse.json({ ok: true });
   response.cookies.set(cookieName, token ?? "", {
-    ...cookieOptions, maxAge: token ? cookieOptions.maxAge : 0,
+    ...cookieOptions,
+    maxAge: token ? cookieOptions.maxAge : 0,
   });
   return response;
 }

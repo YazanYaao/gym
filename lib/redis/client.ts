@@ -6,7 +6,7 @@ function createConnection() {
   const client = createClient({
     url: env.REDIS_URL,
     disableOfflineQueue: true,
-    socket: { connectTimeout: 3000, reconnectStrategy: false },
+    socket: { connectTimeout: 500, reconnectStrategy: false },
   });
   client.on("error", () => console.error("Redis connection error"));
   return client;
