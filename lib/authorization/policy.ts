@@ -1,6 +1,9 @@
 import type { Role } from "@/lib/db/schema";
 
 const permissions = {
+  "payments.own": ["MEMBER"],
+  "directory.read": ["ADMIN"],
+  "trainer.read": ["TRAINER"],
   "pass.issue": ["MEMBER"],
   "attendance.own": ["MEMBER"],
   "attendance.read": ["ADMIN"],

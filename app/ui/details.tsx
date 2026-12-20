@@ -11,6 +11,7 @@ import type { Item } from "./sessions";
 import { time, dateLabel } from "./dates";
 
 function Participants({ classId }: { classId: string }) {
+  const [search, setSearch] = useState("");
   const [names, setNames] = useState<string[]>();
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -34,11 +35,22 @@ function Participants({ classId }: { classId: string }) {
       ) : !names ? (
         <p role="status">Loading…</p>
       ) : names.length ? (
-        <ol>
-          {names.map((name, i) => (
-            <li key={i}>{name}</li>
-          ))}
-        </ol>
+        <>
+          <input
+            type="search"
+            aria-label="Find participant"
+            placeholder="Find participant"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+          <ol>
+            {names
+              .filter((n) => n.toLowerCase().includes(search.trim().toLowerCase()))
+              .map((name, i) => (
+                <li key={i}>{name}</li>
+              ))}
+          </ol>
+        </>
       ) : (
         <p>No confirmed participants.</p>
       )}
@@ -87,7 +99,9 @@ export function Details({
     fetch("/api/classes/eligible?classId=" + item.classId, { signal: controller.signal })
       .then(async (response) => {
         if (!response.ok) throw new Error();
-        setMembers(z.array(z.object({ id: z.uuid(), name: z.string() })).parse(await response.json()));
+        setMembers(
+          z.array(z.object({ id: z.uuid(), name: z.string() })).parse(await response.json()),
+        );
       })
       .catch(() => {
         if (!controller.signal.aborted) setError("Could not load members. Reopen to retry.");

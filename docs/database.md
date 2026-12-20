@@ -78,3 +78,13 @@ DELETE FROM qr_tokens WHERE id IN (SELECT id FROM qr_tokens WHERE expires_at < n
 DELETE FROM auth_sessions WHERE digest IN (SELECT digest FROM auth_sessions WHERE idle_until <= now() LIMIT 1000);
 DELETE FROM rate_limit_windows WHERE key IN (SELECT key FROM rate_limit_windows WHERE expires_at <= now() LIMIT 1000);
 ```
+
+## Phase 4 renewals
+
+Migration `0004_renewal_payments` adds the payment state enum, payments, payment_requests and payment_events. Apply to gym_test first, then the isolated gym_demo. Existing membership constraints remain intact. The payment history index begins with member_id. A partial unique index allows one creating, open, processing or review order per member. Unique session, intent and event references prevent reuse. Request keys are durable per member and map competing attempts to one order. Retain receipts with payment history.
+
+Checkout locks the member, verifies the live session, resolves the key and pending order, then locks coverage in ID order. It checks the quote fingerprint against server-derived member, plan, dates, amount, duration and currency. The order stores terms and prior expiration. A 45-second creation claim expires after an interrupted call. Stripe calls run outside transactions with a stable order-derived key. Retry the same operation after uncertainty. A known session is retrieved. After 23 hours an unresolved creation attempt requires review. Do not clear an uncertain order to issue another charge.
+
+Signed webhooks lock the member and order, validate references, claim the event and recheck coverage. Fulfillment conditionally updates an unfulfilled payment and records resulting membership ID and dates, event outcome, eligibility version and queued eviction atomically. Redis eviction follows commit. Failed writes roll back the event claim. Retry the signed event after recovery. Duplicate deliveries and stale failures cannot reverse fulfillment.
+
+Current coverage extends by the purchased days. Expired coverage gets a new ACTIVE row from the Riyadh processing date through that date plus duration minus one. Preserve the old row. No new sale is offered for conflicting dates, missing coverage, suspension or cancellation. A paid order with a conflicting change is held for review. Compare Stripe test session and intent against stored references, member history and event outcomes before resolving it. No automatic refunds or staff overrides are included.

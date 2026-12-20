@@ -6,6 +6,7 @@
     "dev": "next dev -p 3001",
     "build": "next build",
     "start": "next start -p 3001",
+    "db:seed": "node --conditions=react-server db/seed.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "test:services": "docker compose -f compose.test.yaml up -d --no-recreate --wait",
@@ -26,6 +27,7 @@
     "react-dom": "19.3.1",
     "redis": "^6.4.0",
     "server-only": "^0.0.1",
+    "stripe": "^23.4.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {

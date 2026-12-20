@@ -4,6 +4,7 @@ export const errors = {
   UNAUTHENTICATED: [401, "Please sign in."],
   FORBIDDEN: [403, "Access denied."],
   NOT_FOUND: [404, "Record not found."],
+  RENEWAL_CHANGED: [409, "Membership or price changed. Refresh before renewing."],
   FULL: [409, "This class is full."],
   KEY_CONFLICT: [409, "This request key was already used."],
   UNAVAILABLE: [409, "This class is unavailable."],

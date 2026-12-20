@@ -35,7 +35,9 @@ export function authRoute(
             ? "Authentication service error"
             : request.nextUrl.pathname.startsWith("/api/check-ins")
               ? "Gate service error"
-              : "Booking service error",
+              : request.nextUrl.pathname.startsWith("/api/payments")
+                ? "Payment service error"
+                : "Booking service error",
         );
       return NextResponse.json(
         { error: { code, message } },
@@ -56,6 +58,15 @@ export async function readJson(request: NextRequest): Promise<unknown> {
   if (!type.safeParse(request.headers.get("content-type")).success || !request.body) {
     throw new AppError("INVALID_INPUT");
   }
+  try {
+    return JSON.parse(await readBody(request, 8192));
+  } catch {
+    throw new AppError("INVALID_INPUT");
+  }
+}
+
+export async function readBody(request: Request, limit: number) {
+  if (!request.body) throw new AppError("INVALID_INPUT");
   const reader = request.body.getReader();
   const decoder = new TextDecoder("utf-8", { fatal: true });
   let text = "";
@@ -65,13 +76,13 @@ export async function readJson(request: NextRequest): Promise<unknown> {
       const { value, done } = await reader.read();
       if (done) break;
       size += value.length;
-      if (size > 8192) {
+      if (size > limit) {
         await reader.cancel();
         throw new AppError("INVALID_INPUT");
       }
       text += decoder.decode(value, { stream: true });
     }
-    return JSON.parse(text + decoder.decode());
+    return text + decoder.decode();
   } catch {
     throw new AppError("INVALID_INPUT");
   }

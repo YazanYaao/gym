@@ -48,7 +48,8 @@ async function post(path: string, input: object): Promise<Result> {
 }
 const date = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Riyadh", dateStyle: "medium" });
 const time = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Riyadh", timeStyle: "short" });
-function Pass({ name }: { name: string }) {
+export function Pass({ name }: { name: string }) {
+  const [copied, setCopied] = useState("");
   const [pass, setPass] = useState<Result>();
   const [seconds, setSeconds] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -57,6 +58,7 @@ function Pass({ name }: { name: string }) {
   const refresh = useCallback(async () => {
     if (pending.current || document.hidden) return;
     pending.current = true;
+    setCopied("");
     setBusy(true);
     const start = Date.now();
     const result = await post("qr", {});
@@ -122,6 +124,23 @@ function Pass({ name }: { name: string }) {
       ) : (
         <p role="status">Preparing your pass…</p>
       )}
+      {pass?.token && seconds > 0 && (
+        <button
+          className="primary"
+          disabled={busy}
+          onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(pass.token!);
+              setCopied("Copied. Keep this pass private.");
+            } catch {
+              setCopied("Clipboard unavailable. Show your QR code instead.");
+            }
+          }}
+        >
+          Copy token
+        </button>
+      )}
+      {copied && <p role="status">{copied}</p>}
       <button disabled={busy} onClick={refresh}>
         {busy ? "Refreshing…" : pass?.token ? "Refresh pass" : "Retry"}
       </button>
@@ -140,6 +159,24 @@ function Scanner({ onEntry }: { onEntry: () => void }) {
   const locked = useRef(false);
   const last = useRef("");
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const submit = useCallback(
+    (value: string) => {
+      if (locked.current) return;
+      locked.current = true;
+      setBusy(true);
+      void post("scan", { token: value.length === 43 ? value : "" }).then((answer) => {
+        setBusy(false);
+        setResult(answer);
+        if (answer.code === "APPROVED") onEntry();
+        timer.current = setTimeout(() => {
+          setResult(undefined);
+          locked.current = false;
+          if (answer.code === "SERVICE_ERROR") last.current = "";
+        }, 3500);
+      });
+    },
+    [onEntry],
+  );
   useEffect(() => () => clearTimeout(timer.current), []);
   useEffect(() => {
     if (!running) return;
@@ -190,18 +227,7 @@ function Scanner({ onEntry }: { onEntry: () => void }) {
           blanks = 0;
           if (value === last.current) return;
           last.current = value;
-          locked.current = true;
-          setBusy(true);
-          void post("scan", { token: value.length === 43 ? value : "" }).then((answer) => {
-            setBusy(false);
-            setResult(answer);
-            if (answer.code === "APPROVED") onEntry();
-            timer.current = setTimeout(() => {
-              setResult(undefined);
-              locked.current = false;
-              if (answer.code === "SERVICE_ERROR") last.current = "";
-            }, 3500);
-          });
+          submit(value);
         }, 220);
       } catch (error) {
         if (cancelled) return;
@@ -219,7 +245,7 @@ function Scanner({ onEntry }: { onEntry: () => void }) {
       cancelled = true;
       stop();
     };
-  }, [running, device, onEntry]);
+  }, [running, device, submit]);
   const tone =
     result?.code === "APPROVED"
       ? "good"
@@ -277,13 +303,47 @@ function Scanner({ onEntry }: { onEntry: () => void }) {
       >
         {running ? "Stop camera" : "Start camera"}
       </button>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          const form = e.currentTarget;
+          const value = String(new FormData(form).get("token")).trim();
+          form.reset();
+          submit(value);
+        }}
+      >
+        <label>
+          Manual entry
+          <input
+            name="token"
+            type="text"
+            className="private-token"
+            autoComplete="off"
+            spellCheck={false}
+            maxLength={128}
+            required
+            placeholder="Paste QR token"
+            disabled={busy || !!result}
+          />
+        </label>
+        <button disabled={busy || !!result}>Check pass</button>
+      </form>
     </section>
   );
 }
 
 type Visit = { id: string; name: string; at: string };
 type Mode = "pass" | "gate" | "attendance";
-export function GateView({ mode, name }: { mode: Mode; name: string }) {
+export function GateView({
+  mode,
+  name,
+  onApproval,
+}: {
+  mode: Mode;
+  name: string;
+  onApproval?: () => void;
+}) {
+  const [redis, setRedis] = useState(false);
   const mine = mode === "pass",
     full = mode === "attendance";
   const [rows, setRows] = useState<Visit[]>([]);
@@ -294,6 +354,10 @@ export function GateView({ mode, name }: { mode: Mode; name: string }) {
   const [loading, setLoading] = useState(true);
   const [version, setVersion] = useState(0);
   const refresh = useCallback(() => setVersion((v) => v + 1), []);
+  const approved = useCallback(() => {
+    refresh();
+    onApproval?.();
+  }, [refresh, onApproval]);
   useEffect(() => {
     const abort = new AbortController();
     async function load() {
@@ -309,6 +373,7 @@ export function GateView({ mode, name }: { mode: Mode; name: string }) {
           setError(messages[data.error?.code] ?? messages.SERVICE_ERROR);
           return;
         }
+        setRedis(data.redis);
         setRows(data.rows);
         setNext(data.cursor);
         if (mine) setMembership(data.status);
@@ -331,13 +396,19 @@ export function GateView({ mode, name }: { mode: Mode; name: string }) {
   }, [mine, full, query, version]);
   return (
     <div className={full ? "" : "gate-grid"}>
-      {mine ? <Pass name={name} /> : !full ? <Scanner onEntry={refresh} /> : null}
+      {mine ? <Pass name={name} /> : !full ? <Scanner onEntry={approved} /> : null}
       <section className="panel digital">
         <div className="gate-row">
           <h2>{full ? "Attendance history" : "Recent check-ins"}</h2>
           {mode === "gate" && (
             <span role="status">
-              {error ? "Service unavailable" : loading ? "Connecting…" : "Service online"}
+              {error
+                ? "Service unavailable"
+                : loading
+                  ? "Connecting…"
+                  : redis
+                    ? "Redis online"
+                    : "PostgreSQL fallback"}
             </span>
           )}
         </div>

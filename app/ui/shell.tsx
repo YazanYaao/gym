@@ -1,8 +1,9 @@
+import { portalPath } from "@/lib/authorization/portal";
 import { Notifications } from "./feedback";
 import Link from "next/link";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { cookieName, currentUser, type CurrentUser } from "@/lib/auth/session";
+import { cookieName, durableUser, currentUser, type CurrentUser } from "@/lib/auth/session";
 import { AuthForm } from "../auth-form";
 import { Brand, Icon } from "./shared";
 
@@ -13,19 +14,27 @@ export async function viewer() {
   return { user, token };
 }
 
+export async function portalViewer(role: CurrentUser["role"]) {
+  const token = (await cookies()).get(cookieName)?.value;
+  const user = await durableUser(token);
+  if (!user) redirect("/login");
+  if (user.role !== role) redirect(portalPath[user.role]);
+  return { user, token };
+}
 export function Shell({
   user,
   active,
   children,
 }: {
   user: CurrentUser;
-  active: "classes" | "bookings" | "account" | "pass" | "gate" | "attendance";
+  active: "portal" | "classes" | "bookings" | "account" | "pass" | "gate" | "attendance";
   children: React.ReactNode;
 }) {
   const role = user.role;
   const schedule = role === "TRAINER" ? "Assigned classes" : "Class schedule";
   const bookings = role === "ADMIN" ? "All bookings" : "My bookings";
   const title = {
+    portal: { MEMBER: "Member dashboard", TRAINER: "Trainer dashboard", ADMIN: "Reception" }[role],
     account: "My account",
     classes: schedule,
     bookings,
@@ -44,6 +53,9 @@ export function Shell({
       <aside>
         <Brand />
         <nav aria-label="Workspace">
+          <Link href={portalPath[role]} aria-current={active === "portal" ? "page" : undefined}>
+            <Icon name="user" /> Dashboard
+          </Link>
           {role === "MEMBER" && (
             <Link aria-current={active === "pass" ? "page" : undefined} href="/pass">
               <Icon name="qr" />

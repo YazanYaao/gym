@@ -2,6 +2,81 @@
 
 <!-- Copy this entry's headings for each new session. Keep the newest entry first. -->
 
+## 2026-12-20 · Phase 4 demo portals and payments · `feat/phase-4-demo-portals-payments`
+
+### Changes and context
+
+Fetched origin/main d0fc378c and verified Phase 3 f97a4c0 as an ancestor. Started clean. No staging, commits, pushes, merges, PR or deployment.
+
+- Created app/{portal,member,trainer,admin}/{page,loading}.tsx, app/ui/{booking-panel,calendar,reception,renewal,status}.tsx, app/api/{admin/members,member/overview,trainer/overview,payments/checkout,payments/[id],webhooks/stripe}/route.ts.
+- Created lib/authorization/portal.ts, lib/dal/directory.ts, lib/services/{checkout,fulfill,renewal,stripe}.ts, db/seed.ts, drizzle/0004_renewal_payments.sql, drizzle/meta/0004_snapshot.json and __tests__/{portals.test.tsx,integration/payments.test.ts}.
+- Updated app/api/check-ins/route.ts, app/auth-form.tsx, app/{bookings,classes}/page.tsx, app/globals.css, app/ui/{details,gate,sessions,shell}.tsx, lib/auth/http.ts, lib/authorization/policy.ts, lib/dal/schedule.ts, lib/db/schema.ts, lib/errors.ts, lib/services/gate-cache.ts, lib/validation/config.ts, drizzle/meta/_journal.json, package.json, pnpm-lock.yaml, tsconfig.json, .env.example, README.md and docs/{database,design-system,security,handoff}.md. No deletions. Existing CI already runs serial test files against isolated services and requires no Stripe credentials.
+
+### Migrations and configuration
+
+Reviewed and applied 0004 to gym_test first, then gym_demo on isolated PostgreSQL port 5433. Both journals contain five migrations. Redis uses port 6380 and the gym-phase4 demo namespace. No development database migration, seed or reset. Docker Desktop recovered from an initial engine error. Use the [PowerShell demo setup](../README.md#phase-4-local-demo) in a separate shell. Run pnpm test:services, create gym_demo once, set the documented local URLs and namespace, run pnpm db:migrate, pnpm db:seed and pnpm dev --hostname 127.0.0.1. The seed was run twice, with 10 users, 8 bookings and 3 visits before browser actions. No fictitious payment success was seeded.
+
+Local preview at http://localhost:3001/login. Use separate profiles with member@example.org, trainer@example.org and admin@example.org. Credentials are outside Git in %TEMP%/gym-phase4/access.json. The current file ACL was restricted to the local owner, administrators and SYSTEM. Recheck permissions after recreation. Do not share this file. Demo storage is temporary. Retire credentials with fixtures.
+
+Stripe Checkout uses the official SDK in test mode. Default RENEWAL_AMOUNT is 15000 halalas and RENEWAL_DAYS is 30. Configure the test STRIPE_SECRET_KEY and listener STRIPE_WEBHOOK_SECRET privately, use APP_ORIGIN=http://localhost:3001, and restart the server. See [Stripe test instructions](../README.md#test-checkout).
+
+```powershell
+stripe listen --events checkout.session.completed,checkout.session.async_payment_succeeded,checkout.session.async_payment_failed,checkout.session.expired --forward-to http://localhost:3001/api/webhooks/stripe
+```
+
+### Transactions and permissions
+
+MEMBER uses /member for own coverage, bookings, 60-second rotating QR and renewals. TRAINER uses /trainer for assigned schedules and confirmed names. ADMIN uses /admin for member search and camera or pasted passes. The existing gateActor and durableUser checks remain authoritative. Existing routes remain available.
+
+See [payment transactions](database.md#phase-4-renewals) and [security audit](security.md#phase-4-portal-and-renewal-access). Server-priced quotes, member locks, durable request keys, one pending order, stable Stripe keys and unique event and intent references guard retries. External calls run outside transactions. Only verified paid events can commit membership changes, payment fulfillment, audit and eligibility invalidation. Ambiguous coverage and changed paid terms require review. Active coverage extends from expiration. Expired plans retain history with a new inclusive Riyadh period. Suspended and cancelled memberships are blocked.
+
+### Stripe test-mode verification · 2026-12-20
+
+The operator completed hosted Checkout and saw SAR 150.00 confirmed, Active status, expiration on February 5, 2027 and 48 days remaining. Read-only Stripe API and gym_demo checks independently matched the Checkout Session, PaymentIntent, event, order, member, membership, amount and currency. Stripe showed one successful captured charge for this intent and zero refunded. The local order and its single checkout.session.completed audit row both showed FULFILLED at the end of processing. The order was fulfilled at 21:56:44 Riyadh time.
+
+The same ACTIVE membership retained its December 8, 2026 start. Expiration advanced once from January 6 to February 5, 2027, exactly 30 days. The inclusive balance on December 20 was 48 days. No eviction remained queued and three QR passes had been issued after fulfillment.
+
+### Same-event redelivery · 2026-12-20 at 22:01 Riyadh time
+
+Retrieved the original test-mode `checkout.session.completed` event from Stripe and posted it once to the local webhook with the same event ID and a fresh Stripe SDK test signature. The handler returned HTTP 200. The CLI was forwarding locally and Stripe listed no registered test webhook endpoints. This exercised the application directly. Stripe-managed redelivery was not exercised.
+
+The member's complete payment, request, event and membership rows matched before and after. There was one row in each table for this member, with one FULFILLED outcome and the original fulfillment timestamp. The ACTIVE membership still ended February 5, 2027. Eligibility version stayed at 2 and no eviction was queued. Stripe returned the same single captured SAR 150.00 charge for the original PaymentIntent on both reads. No new Checkout, charge or extension occurred.
+
+### Quality gates
+
+These are the implementation run results. The payment review and redelivery check changed documentation only. No quality gates were rerun for these checks.
+
+| Command | Local result |
+|---|---|
+| pnpm lint | Passed |
+| pnpm typecheck | Passed |
+| pnpm test | Passed, 70 tests across eight files |
+| pnpm verify | Passed, 70 tests |
+| pnpm build | Passed, 34 static generation steps |
+| pnpm exec drizzle-kit check | Passed |
+
+Both same-key and competing-key Promise.all tests used ten attempts with real PostgreSQL, one order, one mocked Checkout Session and one simulated payment. Concurrent signed events produced one fulfillment and one extension. Additional cases include accepted requests with lost replies, replay, out-of-order delivery, tampered terms, database rollback and signed retry, cache eviction, Redis failure and restored pass access. Early synthetic webhook fixtures omitted payment mode and were rejected. Corrected the fixtures without weakening validation.
+
+### Manual Test
+
+- [x] Sign in to the three role portals in Chrome. Check own landing pages and redirected cross-role navigation. Inspect 320, 390, 768 and 1440px with reduced motion. No horizontal page overflow, uncaught page errors or hydration warnings observed. Twelve masked screenshots in %TEMP%/gym-phase4.
+- [x] Verify member dates and QR, copy using an isolated clipboard stub and book Strength Foundations. Confirm Lina Faisal appears in the assigned trainer roster. Cancel from the member portal and find the cancellation in history. The seat is available again until class start.
+- [x] Search the admin directory, paste the pass, check one new attendance row and replay the same pass. Decode a revoked pass with a canvas MediaStream and ZXing. Audit counts were one APPROVED, one USED_QR and one INVALID_QR.
+- [x] At 320px exercise loading, simulated network failure, retry, empty results, clearing, suspended filter and keyboard camera error guidance. Console errors corresponded to intentional 409, 422 and aborted requests.
+- [x] Inspect the 30-day 150 SAR renewal dialog, disabled unconfigured checkout, Escape and focus return.
+- [x] Complete Stripe hosted test Checkout and match the paid session, single captured charge and processed webhook to one 30-day extension. Confirm the portal balance and expiration against PostgreSQL.
+- [x] Redeliver the original Stripe test event directly to the local handler. Verify HTTP 200, unchanged records, one fulfillment, the same charge and unchanged expiration.
+- [ ] Confirm uninterrupted browser session and gate admission after renewal. Post-payment QR issuance alone does not establish either.
+- [ ] Verify native clipboard behavior and physical camera switching, low light and latency on a gate device.
+
+### Known issues and unfinished work
+
+Stripe test credentials and CLI forwarding were configured for the manual run. The demo database uses temporary storage. Fixture dates are relative to initial seeding. Use another upcoming class if the original demonstration class has started. Prior operations, retention, privileged provisioning, physical-device verification and remote CI checks remain open. The existing ESLint peer warning and deprecated transitive dependencies remain.
+
+### Next task
+
+Verify admission with a fresh QR pass from the renewed member's existing session and confirm one attendance record.
+
 ## 2026-12-19 · Phase 3 QR gate check-in · `feat/phase-3-qr-check-in`
 
 ### Changes and context

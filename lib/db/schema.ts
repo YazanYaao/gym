@@ -211,3 +211,27 @@ export const attendanceRelations = relations(checkIns, ({ one }) => ({
   }),
   membership: one(memberships, { fields: [checkIns.membershipId], references: [memberships.id] }),
 }));
+
+export const paymentState = pgEnum("payment_state", ["CREATING","OPEN","PROCESSING","FULFILLED","FAILED","EXPIRED","REVIEW"]);
+const membershipRef = (name:string) => uuid(name).references(()=>memberships.id,{onDelete:"restrict"});
+export const payments=pgTable("payments",{
+ id:uuid().primaryKey().defaultRandom(), memberId:member(),membershipId:membershipRef("membership_id").notNull(),
+ resultingMembershipId:membershipRef("resulting_membership_id"),
+ amount:integer().notNull(),currency:text().notNull(),renewalDays:integer("renewal_days").notNull(),
+ status:paymentState().default("CREATING").notNull(),fingerprint:varchar({length:64}).notNull(),
+ sessionId:text("stripe_checkout_session_id").unique(),intentId:text("stripe_payment_intent_id").unique(),
+ previousEnd:date("previous_expiration_date").notNull(),newEnd:date("new_expiration_date"),
+ fulfilledAt:instant("fulfilled_at"),claimUntil:instant("claim_until"),origin:text().notNull(),
+ ...timestamps()
+},t=>[
+ index("payment_history").on(t.memberId,t.createdAt),
+ uniqueIndex("one_pending_renewal").on(t.memberId).where(sql`${t.status} in ('CREATING','OPEN','PROCESSING','REVIEW')`),
+ check("renewal_terms",sql`${t.amount}>0 and ${t.renewalDays}>0 and ${t.currency}='sar'`),
+ check("payment_completion",sql`(${t.status}='FULFILLED')=(${t.fulfilledAt} is not null) and (${t.fulfilledAt} is null or (${t.newEnd} is not null and ${t.resultingMembershipId} is not null and ${t.intentId} is not null and ${t.sessionId} is not null))`)
+]);
+const paymentRef=()=>uuid("payment_id").notNull().references(()=>payments.id,{onDelete:"restrict"});
+export const paymentRequests=pgTable("payment_requests",{memberId:member(),key:uuid().notNull(),paymentId:paymentRef()},t=>[primaryKey({columns:[t.memberId,t.key]})]);
+export const paymentEvents=pgTable("payment_events",{
+ id:uuid().primaryKey().defaultRandom(),eventId:text("stripe_event_id").notNull().unique(),paymentId:paymentRef(),
+ eventType:text("event_type").notNull(),outcome:text().notNull(),createdAt:created(),processedAt:instant("processed_at").notNull().defaultNow()
+},t=>[index("payment_audit").on(t.paymentId,t.createdAt)]);

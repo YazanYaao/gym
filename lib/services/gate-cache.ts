@@ -112,8 +112,18 @@ export class Throttled extends AppError {
 const increment = `local n=redis.call('INCR',KEYS[1])
 if n==1 then redis.call('EXPIRE',KEYS[1],ARGV[1]) end
 return n`;
-export async function gateLimit(kind: "issue" | "scan" | "invalid", id: string, headers: Headers) {
-  const max = { issue: env.QR_LIMIT, scan: env.SCAN_LIMIT, invalid: env.INVALID_QR_LIMIT }[kind];
+export async function gateLimit(
+  kind: "checkout" | "payment" | "issue" | "scan" | "invalid",
+  id: string,
+  headers: Headers,
+) {
+  const max = {
+    checkout: 20,
+    payment: 90,
+    issue: env.QR_LIMIT,
+    scan: env.SCAN_LIMIT,
+    invalid: env.INVALID_QR_LIMIT,
+  }[kind];
   const scopes: [string, number][] = [[id, max]];
   if (env.TRUST_PROXY) {
     const ip = z.union([z.ipv4(), z.ipv6()]).safeParse(headers.get("x-real-ip"));
