@@ -31,11 +31,46 @@ const details = {
   cancelled: c.cancelled,
 };
 
+const occupied = sql<number>`(select count(*)::int from ${b}
+    where ${b.classId} = ${c.id} and ${b.status} = 'CONFIRMED')`;
+export async function trainerOverview(token: string | undefined, input: unknown) {
+  const actor = await authorize(token, "trainer.read");
+  const { q, view } = z
+    .strictObject({
+      q: z.string().trim().max(100).default(""),
+      view: z.enum(["all", "today", "upcoming"]).default("all"),
+    })
+    .parse(input);
+  const today = sql`(now() at time zone 'Asia/Riyadh')::date`;
+  const day = sql`(${c.startTime} at time zone 'Asia/Riyadh')::date`;
+  return db
+    .select({
+      ...details,
+      capacity: c.capacity,
+      occupied,
+      booked: sql<boolean>`false`,
+      day: sql<string>`${day}::text`,
+    })
+    .from(c)
+    .innerJoin(users, eq(users.id, c.trainerId))
+    .where(
+      and(
+        eq(c.trainerId, actor.id),
+        eq(c.cancelled, false),
+        sql`strpos(lower(${c.name}),lower(${q}))>0`,
+        view === "today"
+          ? sql`${day}=${today}`
+          : view === "upcoming"
+            ? sql`${day}>${today}`
+            : sql`${day}>=${today}`,
+      ),
+    )
+    .orderBy(c.startTime, c.id);
+}
 export async function schedule(token: string | undefined, input: unknown) {
   const actor = await authorize(token, "classes.read");
   const { day } = dayInput.parse(input);
-  const occupied = sql<number>`(select count(*)::int from ${b}
-    where ${b.classId} = ${c.id} and ${b.status} = 'CONFIRMED')`;
+
   return db
     .select({
       ...details,
@@ -66,7 +101,11 @@ export async function history(token: string | undefined, input: unknown) {
   const actor = await authorize(token, "bookings.read");
   const { view, page } = historyInput.parse(input);
   const member = alias(users, "member");
-  const upcoming = and(eq(b.status, "CONFIRMED"), eq(c.cancelled, false), gt(c.startTime, sql`now()`))!;
+  const upcoming = and(
+    eq(b.status, "CONFIRMED"),
+    eq(c.cancelled, false),
+    gt(c.startTime, sql`now()`),
+  )!;
   const rows = await db
     .select({
       ...details,

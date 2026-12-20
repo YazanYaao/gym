@@ -11,7 +11,6 @@ import { Details } from "./details";
 export type Item = SessionClass | Reservation;
 type Props = { role: Role };
 
-
 function Activity({ name }: { name: string }) {
   const icon = /yoga|pilates|stretch|flow/i.test(name)
     ? "flow"
@@ -73,11 +72,17 @@ export function Rows({ items, role }: Props & { items: Item[] }) {
                   <Badge>
                     {item.status === "CANCELLED" ? "Cancelled" : closed ? "Past" : "Confirmed"}
                   </Badge>
-                ) : closed ? (
+                ) : closed && role !== "TRAINER" ? (
                   <Badge>Started</Badge>
                 ) : (
                   <>
-                    <span>{left ? left + " of " + item.capacity + " left" : "Full"}</span>
+                    <span>
+                      {role === "TRAINER"
+                        ? item.occupied + " of " + item.capacity + " confirmed"
+                        : left
+                          ? left + " of " + item.capacity + " left"
+                          : "Full"}
+                    </span>
                     <progress
                       aria-label="Booked seats"
                       className={left <= 2 ? "low" : ""}

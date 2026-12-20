@@ -22,3 +22,9 @@ Use short color transitions, avoid layout motion, and honor reduced motion. Revi
 Members open My QR pass from the workspace. Keep four clear modules around the black QR symbol on white. Use the numeric countdown and native progress meter together. Hide the pass in background tabs, request a fresh one on return and show explicit retry text if issuance fails.
 
 Administrators start camera access explicitly, choose a camera when available and stop it when finished. A large viewfinder sits above the live verdict. Pair emerald approvals, amber duplicate or throttle warnings, red denials and neutral outages with text. Leave the result visible for 3.5 seconds. Suppress identical frames until a different symbol or a clear frame sequence appears. Check all three screens at 320, 390, 768 and 1440 pixels. Mask QR and camera surfaces in evidence.
+
+## Phase 4 portals
+
+Dashboard is the first workspace destination. Keep the charcoal rail and existing date, booking and attendance controls. Member Overview pairs coverage and the pass, stacking on phones. Show remaining days inclusively, label expiration and use a native confirmation dialog for the one-time renewal. Keep terms visible when test credentials are missing.
+
+The trainer summary leads into searchable day groups. Keep confirmed counts and capacity together, with participant search inside the authorized class dialog. Reception pairs paginated member records with the scanner. On narrow screens stack them with a keyboard-accessible jump to the scanner. Pair all badges and service indicators with text. Mask codes, scanner frames and manual input fields in screenshots.

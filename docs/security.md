@@ -122,3 +122,42 @@ Gate limits share the environment prefix but have separate gate:issue, gate:scan
 ### Human review
 
 Operations owns transport, backups, Redis isolation and scheduled cleanup. Security should verify proxy, tracing, analytics and log redaction and approve rate limits. The facility owner must approve retention and physical gate procedures. A person who copies a live bearer image could present it first. Operators should compare the approved name to authorized identification when required. Physical camera performance requires device testing.
+
+## Phase 4 portal and renewal access
+
+The three portal pages resolve the durable session and redirect other roles to their own portal. Browser endpoints independently enforce permissions. The MEMBER owns GET /api/member/overview, POST /api/payments/checkout and GET /api/payments/[id]. The checkout body contains only the displayed quote fingerprint. Use one UUID Idempotency-Key per operation. TRAINER can access GET /api/trainer/overview for assigned classes and the existing confirmed-name roster. ADMIN can access GET /api/admin/members with bounded filters, a fixed sort list and 25-row pages. Both scanner modes post to the existing check-in route. QR lifetime defaults to 60 seconds.
+
+POST /api/webhooks/stripe is a server-to-server exception to browser session and CSRF checks. Only a signed raw body with a test event is accepted. Irrelevant signed events are acknowledged without work. Invalid signatures and invalid order data return 400. Retry infrastructure failures on 503. No dashboard return parameter authorizes fulfillment.
+
+### Hosted Stripe test-mode evidence · 2026-12-20
+
+The operator completed hosted Checkout. Read-only Stripe API checks matched the stored session, PaymentIntent and event references to the same order, member and membership in gym_demo. The test session was complete and paid, the intent succeeded and its charge list contained one captured SAR 150.00 charge with no refund. The Stripe checkout.session.completed event matched the local FULFILLED audit record by event ID, session, intent, amount and currency.
+
+PostgreSQL showed one member order, one request key and one fulfillment audit row. The original membership remained ACTIVE and its expiration moved from January 6 to February 5, 2027, exactly one 30-day extension. The inclusive balance of 48 days matched the portal on December 20. The eligibility version was 2, no invalidation remained queued and three subsequent QR issuances were recorded.
+
+### Duplicate webhook verification · 2026-12-20 at 22:01 Riyadh time
+
+Retrieved the original event through the Stripe test API. Verified test mode on the event and session, paid status, event ID, order and ownership references, session, intent, amount and currency. Serialized that event with its original ID, generated a fresh test signature using the Stripe SDK and sent one POST to the local `/api/webhooks/stripe` handler. It returned HTTP 200. The CLI listener was active, but the test account had no registered webhook endpoint for a [Stripe-managed resend](https://docs.stripe.com/webhooks#manual-retries). This check covers local signature verification and duplicate processing only.
+
+Read-only PostgreSQL snapshots matched exactly for all of the member's payment, request, event and membership rows. Each count stayed at one. The sole FULFILLED outcome, fulfillment timestamp, February 5, 2027 expiration, eligibility version 2 and empty invalidation queue were unchanged. Stripe returned the same single captured SAR 150.00 charge for the PaymentIntent before and after. No new order, charge, audit row, membership or extension was created.
+
+### Compliance summary
+
+Evidence includes the manual Stripe test-mode run above, local source review, isolated services, Chrome and Vitest. CI uses a Checkout double and generated webhook signatures.
+
+| Control | Documented policy and evidence | Status | Required safeguard or follow-up |
+|---|---|---|---|
+| Authentication and sessions | portalViewer, durableUser, locked checkout session and revoked-session tests retain version, active account, idle and absolute deadlines. | Verified locally | Recheck cookie delivery over deployment TLS. |
+| RBAC | Explicit payment, directory and trainer permissions. Integration tests exercise the role matrix and Chrome checked login destinations. | Verified locally | Keep privileged provisioning isolated. |
+| Ownership and IDOR | Payment lookup includes member ID. Schedule and confirmed roster queries include trainer assignment. Cross-account and cross-role tests deny access. | Verified locally | Preserve predicates on new endpoints. |
+| Zod | Query, UUID, fingerprint, config and webhook schemas reject extra browser fields, unexpected currencies and references. Bodies capped at 8 KiB for browser requests and 256 KiB for Stripe. | Verified locally | Maintain upstream limits. |
+| Drizzle | Parameterized values, static sort expressions and foreign keys. Ten-client tests and a forced event audit failure exercise transaction rollback. | Verified locally | Restrict runtime grants outside demo. |
+| Route handlers | authRoute enforces browser safeguards. The raw-body webhook verifier accepted a signed local probe and rejected a modified body. The hosted test event matched the committed audit row. | Verified locally | Keep listener credentials private and separate from browser authentication. |
+| Payment idempotency | Direct redelivery of the original test event preserved one charge, one fulfillment and one extension. payments.test.ts covers competing keys, uncertain creates, delayed events, replay and rollback. | Verified for this test order | Stripe-managed retry transport remains untested. |
+| Redis | Version increment and durable eviction queue commit with membership. Cache deletion, offline fulfillment and subsequent QR issuance tested. Limits are 20 checkout and 90 status requests per member per minute, tenfold per trusted network. | Verified locally | Verify Redis ACLs and monitor queued evictions. |
+| Secrets and fixtures | Server-only test key validation. db/seed.ts requires the exact local demo target, checks identities and stores generated passwords in the user temp directory. Rerun tested. | Partial | Confirm local file permissions, rotate keys and retire fixtures. |
+| Errors and data protection | No card fields, raw event bodies or QR values stored in payment records. Masked browser evidence, fixed errors and transient QR state. | Partial | Protect clipboard history, browser autofill, directory query strings and infrastructure logs. |
+
+### Human review
+
+Engineering can verify Stripe-managed retries when a registered test destination is available. The facility operator owns camera testing and handling copied passes. Security and operations own credential disposal, telemetry redaction, retention, TLS, ACLs and review of uncertain provider outcomes. The product owner must explicitly approve any future cancelled-plan renewal policy. Production and live payments remain outside this review.

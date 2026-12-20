@@ -198,3 +198,52 @@ dialog p,.participants {margin-top:14px}
   nav:has(a[href="/gate"]),nav:has(a[href="/pass"]){display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-items:stretch}
   nav a{min-width:0}
 }
+
+/* Role dashboards */
+.member-grid,.reception {display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:24px;align-items:start}
+.digital progress {max-width:none}
+.membership {background:linear-gradient(155deg,#edfaf4,white 48%)}
+.membership h2 {font-size:26px}
+.membership .gate-row,.renew {margin-top:20px}
+.balance {margin:32px 0 16px;color:var(--muted)}
+.balance strong {font-size:44px;line-height:1;color:var(--ink);letter-spacing:-.04em}
+.renew {border-top:1px solid var(--line);padding-top:20px}
+.renew>button,.digital form button {width:100%;margin:16px 0 4px;min-height:44px}
+.state {display:inline-block;text-align:center;background:#eef0f2;color:#424e54;font-weight:650;font-size:12px;padding:5px 11px;border-radius:18px;justify-self:start}
+.state.ACTIVE {color:#095942;background:var(--mint)}
+.state.SUSPENDED {color:#774100;background:#fff0cb}
+.state.EXPIRED,.state.CANCELLED {color:var(--danger);background:#ffebe7}
+.coach {display:flex;flex-wrap:wrap;gap:24px;align-items:center;background:linear-gradient(115deg,#edfaf4,white);padding:24px}
+.coach>div:first-child {margin-right:auto}
+.coach strong {display:block;font-size:28px;color:var(--accent)}
+.day {margin:28px 0 12px}
+.participants input {width:100%;margin-top:10px}
+.reception {grid-template-columns:minmax(0,1.45fr) minmax(320px,1fr)}
+.reception .gate-grid {grid-template-columns:minmax(0,1fr)}
+.reception .digital {padding:20px}
+.directory .tools {gap:8px;margin:16px 0}
+.directory .tools input {flex:1 0 100%;width:100%}
+.directory .tools select {flex:1;max-width:none}
+.directory-list article {grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:12px;padding:18px 20px}
+.directory-list article>:nth-child(even) {justify-self:end;text-align:right}
+.directory-list article>:last-child small {margin:0}
+.mobile-scan {display:none}
+#scanner {scroll-margin-top:16px}
+@media(max-width:850px){
+ .reception,.member-grid {grid-template-columns:minmax(0,1fr)}
+ .mobile-scan {display:block}
+ .reception .gate-grid {max-width:540px;margin:auto}
+}
+@media(max-width:600px){
+ .portal-tabs {gap:14px;font-size:13px;flex-wrap:wrap}
+ .directory .tools select {flex:1 0 45%}
+ .directory-list article {padding:16px;gap:10px}
+ .directory-list article>:last-child {grid-column:1/-1;justify-self:start;text-align:left}
+ .directory-list article>:nth-child(3){grid-column:1/-1}
+ .coach {gap:16px;padding:16px}
+ .coach>div:first-child {width:100%}
+ .digital .pages {flex-wrap:wrap}
+ nav:has(a[href="/pass"]) a[href="/account"],nav:has(a[href="/gate"]) a[href="/bookings"] {display:none}
+}
+
+.private-token {-webkit-text-security:disc}
